@@ -1,30 +1,66 @@
 
+
 name: Build ZOVA APK
 
 on:
-  push:
-    branches: [main, master]
   workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout Code
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup JDK
+      - name: Extract ZOVA ZIP
+        run: unzip -q ZOVA-Capacitor-GitHub-Ready.zip
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        working-directory: zovanet-main
+        run: pnpm install --no-frozen-lockfile
+
+      - name: Build web app
+        working-directory: zovanet-main
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: pnpm build
+
+      - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
 
-      - name: Build APK
+      - name: Build Android APK
+        working-directory: zovanet-main
         run: |
+          if [ ! -d android ]; then
+            pnpm exec cap add android
+          fi
+          pnpm exec cap sync android
+          cd android
           chmod +x gradlew
           ./gradlew assembleDebug
 
@@ -32,4 +68,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ZOVA-APK
-          path: app/build/outputs/apk/debug/*.apk
+          path: zovanet-main/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
